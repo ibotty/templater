@@ -19,27 +19,29 @@ will render the template `template.mkiv` with the values from `data.json` and
 
 ## Web service
 
-Is a a `axum`-based small web service that generates a PDF from the given inputs.
+Is an `axum`-based small web service that renders a template (a PDF for
+ConTeXt/MKIV templates, the raw rendered file otherwise) from the given
+inputs.
 
 ```
-cargo run --bin web-service &
-cat <<EOF | curl -XPOST --json @- http://localhost:8000/rendered_pdf
+cargo run --bin serve &
+cat <<'EOF' | curl -XPOST --json @- http://localhost:8080/
 {
+  "template": "test.j2",
   "inputs": [
-     {  "literal": "# title\n\nsome text",
-        "type": "text/markdown"
-     },
-     {
-        "s3_file": "a_s3_presigned_url",
-        "type", "text/csv"
-     }
+    { "name": "World" }
   ],
-  "output": {
-    "url": "a_s3_presigned_url"
-  }
+  "output": "https://bucket.s3.example.com/reports/output.txt?<presigned-put-query>"
 }
-<<EOF
+EOF
 ```
+
+`inputs` is a list merged into the template context; each entry is either
+an inline object of values, or a reference to a JSON/YAML file (a path, `-`
+for stdin, or a URL). `output` is either omitted (the rendered file comes
+back in the response body) or a path/URL to write it to instead — a URL is
+treated as a presigned PUT, e.g. into S3. See `examples/render-to-s3.json`
+for a full example.
 
 ## Template syntax
 
