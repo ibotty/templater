@@ -17,5 +17,5 @@ while [ $# -gt 0 ]; do
   shift 2
 done
 
-curl -sS --fail-with-body --json "$job" -o "$out" "${SERVE_URL:-http://localhost:8080/}" \
+curl -sS --fail-with-body --json "$job" -o "$out" "${SERVE_URL:-http://127.0.0.1:8080/}" \
   || { cat "$out" >&2; exit 1; }

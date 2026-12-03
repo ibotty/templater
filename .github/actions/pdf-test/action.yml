@@ -32,9 +32,9 @@ runs:
     env:
       IMAGE: ${{ inputs.image }}
     run: |
-      podman run -d --name pdf-test-serve -p 8080:8080 \
+      podman run -d --name pdf-test-serve -p 127.0.0.1:8080:8080 \
         -v "$PWD/templates:/etc/templater/templates:ro" "$IMAGE"
-      curl --retry 30 --retry-all-errors --retry-delay 1 -fsS http://localhost:8080/_healthz
+      curl --retry 30 --retry-all-errors --retry-delay 1 -fsS http://127.0.0.1:8080/_healthz
 
   - name: Test
     shell: bash
