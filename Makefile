@@ -5,6 +5,9 @@ CHECK_JSONSCHEMA ?= uvx check-jsonschema
 
 PDFA_LEVELS = 3a 3u 3b
 
+.PHONY: test
+test: test-schema test-pdfa test-zugferd
+
 .PHONY: test-pdfa
 test-pdfa:
 	mkdir -p target/pdfa
