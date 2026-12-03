@@ -1,0 +1,14 @@
+\usemodule[letter]
+
+\useletterstyle[dinb]
+
+\setupletter[
+  toname={ {{- name -}} },
+  subject={PDF/A sample},
+  opening={Dear {{ name }},},
+  closing={Regards},
+]
+
+\startletter
+This letter is rendered to PDF/A.
+\stopletter
