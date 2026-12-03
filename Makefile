@@ -1,5 +1,6 @@
 TEMPLATER ?= cargo run --
 VERAPDF ?= verapdf
+MUSTANG ?= java -jar Mustang-CLI.jar
 
 PDFA_LEVELS = 3a 3u 3b
 
@@ -11,3 +12,11 @@ test-pdfa:
 	    --pdfa $$l -o target/pdfa/$$l.pdf || exit 1; \
 	  $(VERAPDF) --flavour $$l target/pdfa/$$l.pdf || exit 1; \
 	done
+
+.PHONY: test-zugferd
+test-zugferd:
+	mkdir -p target/zugferd
+	$(TEMPLATER) -t templates/pdfa-sample.mkiv -i examples/pdfa-sample.json \
+	  --einvoice-xml examples/pdfa-sample-invoice.xml --einvoice-profile "EN 16931" \
+	  -o target/zugferd/invoice.pdf
+	$(MUSTANG) --action validate --source target/zugferd/invoice.pdf
