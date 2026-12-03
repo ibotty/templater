@@ -41,7 +41,7 @@ runs:
     run: |
       podman run -d --name pdf-test-serve -p 8080:8080 \
         -v "$PWD/templates:/etc/templater/templates:ro" "$IMAGE"
-      curl --retry 30 --retry-connrefused --retry-delay 1 -fsS http://localhost:8080/_healthz
+      curl --retry 30 --retry-all-errors --retry-delay 1 -fsS http://localhost:8080/_healthz
 
   - name: Test
     shell: bash
