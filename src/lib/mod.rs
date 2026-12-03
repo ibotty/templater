@@ -716,7 +716,7 @@ impl Renderer {
         if !status.success() {
             self.save_compile_log(&path.with_extension("log")).await;
             bail!(
-                "Could not compile file: {}",
+                "Could not compile file ({status}): {}",
                 String::from_utf8_lossy(&context_proc.stderr).trim()
             );
         }

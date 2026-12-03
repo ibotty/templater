@@ -70,3 +70,5 @@ runs:
     run: |
       cat target/pdfa/*.log target/zugferd/*.log 2>/dev/null || true
       podman logs pdf-test-serve 2>/dev/null || true
+      # a syscall the sandbox killed for shows up here as type=1326 with its number
+      sudo dmesg | grep -E 'type=1326|seccomp' | tail -n 20 || true
