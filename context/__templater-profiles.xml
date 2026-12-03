@@ -1,0 +1,14 @@
+<!-- ConTeXt's colorprofiles.xml lists sRGB-v4.icc, but the file ships as
+     colo-imp-srgb-v4.icc and MkIV does not map the name. The id Custom makes
+     ConTeXt embed the profile, which PDF/A needs. -->
+<profiles>
+  <profile>
+    <filename>colo-imp-srgb-v4.icc</filename>
+    <colorspace>RGB</colorspace>
+    <class>mntr</class>
+    <id>Custom</id>
+    <info>sRGB v4 Minimal</info>
+    <url>https://github.com/saucecontrol/Compact-ICC-Profiles</url>
+    <outputcondition>small rgb profile</outputcondition>
+  </profile>
+</profiles>

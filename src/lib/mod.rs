@@ -482,6 +482,7 @@ pub struct Renderer {
     compile_semaphore: Arc<Semaphore>,
     template: TemplateRef,
     output: OutputRef,
+    pdfa: Pdfa,
     data: HashMap<String, minijinja::Value>,
     templates_path: PathBuf,
 }
@@ -509,6 +510,7 @@ impl Renderer {
             data,
             template: job.template,
             output: job.output,
+            pdfa: job.pdfa,
             templates_path,
         })
     }
@@ -632,9 +634,26 @@ impl Renderer {
             .and_then(|v| v.parse().ok())
             .unwrap_or(120);
 
+        for (name, content) in [
+            (
+                "__templater.mkiv",
+                include_str!("../../context/__templater.mkiv"),
+            ),
+            (
+                "__templater-profiles.xml",
+                include_str!("../../context/__templater-profiles.xml"),
+            ),
+        ] {
+            fs::write(path.with_file_name(name), content)
+                .await
+                .with_context(|| format!("Could not write {name}"))?;
+        }
+
         // spawn (not output()) so kill_on_drop reaps the child if we time out.
         let child = Command::new("context")
             .arg("--batchmode")
+            .arg("--environment=__templater")
+            .args(self.pdfa.mode_arg())
             // so `\input`/`\usemodule` in a template find partials/setups/assets
             .arg(format!("--path={}", self.templates_path.display()))
             .arg(path)

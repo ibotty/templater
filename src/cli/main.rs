@@ -32,6 +32,9 @@ struct Cli {
     #[arg(short, long, value_parser = OutputRef::from_str)]
     output: OutputRef,
 
+    #[arg(long, value_parser = Pdfa::from_str)]
+    pdfa: Option<Pdfa>,
+
     #[arg(short, long, action = clap::ArgAction::Count)]
     verbosity: u8,
 
@@ -112,6 +115,7 @@ async fn main() -> BootstrapResult<()> {
         output: opts.output,
         template,
         inputs,
+        pdfa: opts.pdfa.unwrap_or_default(),
     };
 
     let renderer = state

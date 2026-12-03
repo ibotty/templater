@@ -50,6 +50,41 @@ pub struct RenderJob {
     #[serde(default)]
     pub output: OutputRef,
     pub inputs: Vec<Input>,
+    #[serde(default)]
+    pub pdfa: Pdfa,
+}
+
+/// PDF/A level of compiled templates; `Off` leaves the format to the template.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+pub enum Pdfa {
+    #[default]
+    #[serde(rename = "3a")]
+    A3a,
+    #[serde(rename = "3u")]
+    A3u,
+    #[serde(rename = "3b")]
+    A3b,
+    #[serde(rename = "off")]
+    Off,
+}
+
+impl Pdfa {
+    pub fn mode_arg(self) -> Option<&'static str> {
+        match self {
+            Pdfa::A3a => Some("--mode=templater:3a"),
+            Pdfa::A3u => Some("--mode=templater:3u"),
+            Pdfa::A3b => Some("--mode=templater:3b"),
+            Pdfa::Off => None,
+        }
+    }
+}
+
+impl FromStr for Pdfa {
+    type Err = serde::de::value::Error;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Self::deserialize(serde::de::IntoDeserializer::into_deserializer(s))
+    }
 }
 
 #[nutype(
@@ -252,8 +287,30 @@ mod test {
                 "test".to_string(),
                 Value::from("value"),
             )]))],
+            pdfa: Pdfa::A3a,
         };
         assert_eq!(parsed, renderjob);
+    }
+
+    #[test]
+    fn test_pdfa() {
+        assert_eq!(Pdfa::default(), Pdfa::A3a);
+        for (s, level) in [
+            ("3a", Pdfa::A3a),
+            ("3u", Pdfa::A3u),
+            ("3b", Pdfa::A3b),
+            ("off", Pdfa::Off),
+        ] {
+            assert_eq!(s.parse::<Pdfa>().unwrap(), level);
+            assert_eq!(
+                serde_json::from_str::<Pdfa>(&format!("\"{s}\"")).unwrap(),
+                level
+            );
+        }
+        assert!("3x".parse::<Pdfa>().is_err());
+        assert!(serde_json::from_str::<Pdfa>("\"3x\"").is_err());
+        assert_eq!(Pdfa::A3u.mode_arg(), Some("--mode=templater:3u"));
+        assert_eq!(Pdfa::Off.mode_arg(), None);
     }
 
     #[test]

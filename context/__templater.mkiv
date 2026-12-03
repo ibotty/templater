@@ -1,0 +1,11 @@
+\startmode[templater:3a]
+  \setuptagging[state=start]
+  \setupbackend[format={pdf/a-3a},file={__templater-profiles.xml},profile={sRGB v4 Minimal},intent={sRGB v4 Minimal}]
+\stopmode
+\startmode[templater:3u]
+  \setupbackend[format={pdf/a-3u},file={__templater-profiles.xml},profile={sRGB v4 Minimal},intent={sRGB v4 Minimal}]
+\stopmode
+\startmode[templater:3b]
+  \setupbackend[format={pdf/a-3b},file={__templater-profiles.xml},profile={sRGB v4 Minimal},intent={sRGB v4 Minimal}]
+\stopmode
+\appendtoks\ctxlua{lpdf.replacexmpinfo("xml://rdf:RDF/user-placeholder","")}\to\everystoptext

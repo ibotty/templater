@@ -195,6 +195,7 @@ mod tests {
             template: TemplateRef::try_new("t.mkiv".to_string()).unwrap(),
             output,
             inputs,
+            pdfa: Pdfa::default(),
         }
     }
 
