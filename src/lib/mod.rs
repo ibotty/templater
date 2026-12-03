@@ -764,6 +764,7 @@ foundations::security::allow_list! {
         rename,
         rt_sigaction,
         rt_sigreturn,
+        sendfile,
         set_tid_address,
         sysinfo,
         uname,
