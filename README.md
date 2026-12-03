@@ -43,6 +43,8 @@ back in the response body) or a path/URL to write it to instead — a URL is
 treated as a presigned PUT, e.g. into S3. See `examples/render-to-s3.json`
 for a full example.
 
+The request body is described by `render-job.schema.json`.
+
 ## Template syntax
 
 Delimiters are configurable. Each `*.yaml`/`*.yml`/`*.json` file in the

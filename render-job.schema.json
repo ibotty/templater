@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Templater render job",
+  "type": "object",
+  "required": ["template", "inputs"],
+  "properties": {
+    "template": {
+      "description": "Template name, relative to the templates directory.",
+      "type": "string",
+      "pattern": "^(?!\\.{1,2}(/|$))[^/\\\\\"\\u0000-\\u001f]+(/(?!\\.{1,2}(/|$))[^/\\\\\"\\u0000-\\u001f]+)*$"
+    },
+    "inputs": {
+      "description": "Merged in order into the template context.",
+      "type": "array",
+      "items": {
+        "oneOf": [
+          { "$ref": "#/$defs/fileRef", "description": "JSON or YAML file." },
+          { "type": "object", "description": "Inline values." }
+        ]
+      }
+    },
+    "output": {
+      "description": "Where to write the result; a URL is a presigned PUT. Omitted or null: returned in the response body.",
+      "oneOf": [{ "$ref": "#/$defs/fileRef" }, { "type": "null" }]
+    },
+    "pdfa": {
+      "description": "PDF/A level of compiled templates.",
+      "enum": ["3a", "3u", "3b", "off"],
+      "default": "3a"
+    },
+    "attachments": {
+      "description": "Files embedded in the PDF of a compiled template.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/attachment" }
+    }
+  },
+  "$defs": {
+    "fileRef": {
+      "description": "URL, file path, or - for stdin.",
+      "type": "string"
+    },
+    "attachment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "file": { "$ref": "#/$defs/fileRef" },
+        "content": { "description": "Inline text.", "type": "string" },
+        "name": {
+          "description": "File name in the PDF. Default: base name of file.",
+          "type": "string"
+        },
+        "mime_type": {
+          "description": "Default: guessed from name.",
+          "type": "string"
+        },
+        "relationship": {
+          "enum": ["Source", "Data", "Alternative", "Supplement", "Unspecified"],
+          "default": "Unspecified"
+        },
+        "einvoice": {
+          "description": "E-invoice profile; marks the attachment as the invoice XML. At most one attachment may set it.",
+          "examples": ["MINIMUM", "BASIC WL", "BASIC", "EN 16931", "EXTENDED", "XRECHNUNG"],
+          "type": "string"
+        }
+      },
+      "oneOf": [{ "required": ["file"] }, { "required": ["content"] }],
+      "if": { "required": ["content"], "not": { "required": ["einvoice"] } },
+      "then": { "required": ["name"] }
+    }
+  }
+}
