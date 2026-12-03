@@ -63,7 +63,7 @@ async fn main() -> BootstrapResult<()> {
         may_input_file,
     };
 
-    let bind_addr = "0.0.0.0:8080";
+    let bind_addr = "[::]:8080";
 
     let app = axum::Router::new()
         .route("/", axum::routing::post(post_renderjob))
