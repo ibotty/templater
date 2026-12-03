@@ -40,6 +40,20 @@ cat <<EOF | curl -XPOST --json @- http://localhost:8000/rendered_pdf
 <<EOF
 ```
 
+## Template syntax
+
+Delimiters are configurable. Each `*.yaml`/`*.yml`/`*.json` file in the
+syntax directory (`SYNTAX_PATH`, else `syntax/` beside the templates, else
+`./syntax`) defines a syntax named after the file stem; `default` is the
+Jinja syntax.
+
+A template selects its syntax with a magic line in its first lines, e.g.
+`% templater: syntax="context"`. Unknown names fall back to `default`.
+
+**Every `extends`/`include`/`import` chain must use one syntax.** The entry
+template's syntax applies to the whole chain; loading a template with another
+syntax is an error. A template without a magic line uses `default`.
+
 ## Storing/Reading files in S3 (compatible blob stores)
 
 The library can use files stored in S3.
