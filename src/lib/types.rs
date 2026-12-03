@@ -250,7 +250,7 @@ mod test {
             output: OutputRef::from_str("/test/file").unwrap(),
             inputs: vec![Input::Inline(HashMap::from([(
                 "test".to_string(),
-                Value::from_serialize("value"),
+                Value::from("value"),
             )]))],
         };
         assert_eq!(parsed, renderjob);

@@ -2,7 +2,7 @@ pub mod filters;
 pub mod s3;
 pub mod types;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -28,11 +28,11 @@ pub use types::*;
 /// interpolations (filenames, setup keys) opt out with `| safe`.
 fn configure_escaping(env: &mut minijinja::Environment<'static>) {
     env.set_auto_escape_callback(|name| match strip_jinja_ext(name).rsplit('.').next() {
-        Some("mkiv" | "tex") => minijinja::AutoEscape::Custom("context"),
+        Some("mkiv" | "tex") => minijinja::AutoEscape::Custom("context".into()),
         _ => minijinja::default_auto_escape_callback(name),
     });
     env.set_formatter(|out, state, value| {
-        if let minijinja::AutoEscape::Custom("context") = state.auto_escape() {
+        if matches!(state.auto_escape(), minijinja::AutoEscape::Custom(n) if n == "context") {
             // safe values (`|safe`, or macros returning safe strings) pass through
             if value.is_safe() {
                 write!(out, "{value}")?;
@@ -173,24 +173,76 @@ fn load_syntaxes(dir: &Path) -> Result<HashMap<String, minijinja::syntax::Syntax
     Ok(out)
 }
 
-/// Picks a template's syntax from a `templater: syntax="name"` magic line.
-/// Unknown names fall back to `default` with a warning (the callback cannot fail).
-fn configure_syntax(
-    env: &mut minijinja::Environment<'static>,
+/// One environment per syntax. Syntax is fixed per environment, so the loader
+/// rejects templates of another syntax (no or an unknown magic line means
+/// `default`); every `extends`/`include`/`import` chain thus uses one syntax.
+fn build_envs(
+    templates_path: &Path,
+    assets_path: Option<&Path>,
     syntaxes: HashMap<String, minijinja::syntax::SyntaxConfig>,
-) {
-    env.set_syntax_callback(move |name, source| {
-        let Some(wanted) = parse_magic(source).remove("syntax") else {
-            return Default::default();
-        };
-        match syntaxes.get(&wanted) {
-            Some(syntax) => syntax.clone(),
-            None => {
-                debug!("unknown syntax, using default"; "template" => name, "syntax" => &wanted);
-                Default::default()
+) -> HashMap<String, Arc<minijinja::Environment<'static>>> {
+    let known: Arc<HashSet<String>> = Arc::new(syntaxes.keys().cloned().collect());
+    syntaxes
+        .into_iter()
+        .map(|(name, syntax)| {
+            let mut env = minijinja::Environment::new();
+            env.set_syntax(syntax);
+            env.set_undefined_behavior(minijinja::UndefinedBehavior::Strict);
+
+            if let Some(assets_path) = assets_path {
+                env.add_global("__assets_path", assets_path.to_str().unwrap());
             }
-        }
-    });
+
+            env.add_global("__templates_path", templates_path.to_str().unwrap());
+            env.add_filter("currency_format", filters::currency_format);
+            env.add_filter("split", filters::split);
+            env.add_filter("context_escape", filters::context_escape);
+            env.add_filter("url_escape", filters::url_escape);
+            env.add_filter("qr_mp_pic", filters::qr_encode_to_mp_picture);
+
+            configure_escaping(&mut env);
+
+            let load = minijinja::path_loader(templates_path);
+            let known = known.clone();
+            let env_name = name.clone();
+            env.set_loader(move |file| {
+                let source = load(file)?;
+                if let Some(source) = &source {
+                    let wanted = parse_magic(source.source())
+                        .remove("syntax")
+                        .filter(|s| known.contains(s))
+                        .unwrap_or_else(|| "default".into());
+                    if wanted != env_name {
+                        return Err(minijinja::Error::new(
+                            minijinja::ErrorKind::InvalidOperation,
+                            format!(
+                                "template {file:?} uses syntax {wanted:?} but is loaded from a template using syntax {env_name:?}; extends/include/import chains must use one syntax"
+                            ),
+                        ));
+                    }
+                }
+                Ok(source)
+            });
+            (name, Arc::new(env))
+        })
+        .collect()
+}
+
+/// Picks the environment named by the entry template's `templater: syntax="name"`
+/// magic line. Unknown names fall back to `default` with a debug log.
+fn select_env<'a>(
+    envs: &'a HashMap<String, Arc<minijinja::Environment<'static>>>,
+    template: &str,
+    source: &str,
+) -> &'a Arc<minijinja::Environment<'static>> {
+    let default = &envs["default"];
+    let Some(wanted) = parse_magic(source).remove("syntax") else {
+        return default;
+    };
+    envs.get(&wanted).unwrap_or_else(|| {
+        debug!("unknown syntax, using default"; "template" => template, "syntax" => &wanted);
+        default
+    })
 }
 
 /// Where a failed compile's log goes: beside a real file output, with a `.log`
@@ -226,29 +278,41 @@ fn strip_jinja_ext(name: &str) -> &str {
     name
 }
 
+#[cfg(test)]
+fn render_selected(
+    envs: &HashMap<String, Arc<minijinja::Environment<'static>>>,
+    dir: &Path,
+    name: &str,
+) -> Result<String, minijinja::Error> {
+    let source = minijinja::path_loader(dir)(name)?.unwrap();
+    select_env(envs, name, source.source())
+        .get_template(name)?
+        .render(minijinja::context! { x => 42 })
+}
+
 #[test]
 fn syntax_from_magic_line() {
     let dir = std::env::temp_dir().join("templater-syntax-test");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("alt.yaml"), "variable: ['${', '}']\n").unwrap();
+    let alt = "% templater: syntax=\"alt\"\n${x}";
+    let nope = "% templater: syntax=\"nope\"\n{{ x }}";
+    std::fs::write(dir.join("alt.txt"), alt).unwrap();
+    std::fs::write(dir.join("plain.txt"), "{{ x }}").unwrap();
+    std::fs::write(dir.join("nope.txt"), nope).unwrap();
 
-    let mut env = minijinja::Environment::new();
-    configure_syntax(&mut env, load_syntaxes(&dir).unwrap());
-    let ctx = minijinja::context! { x => 42 };
+    let envs = build_envs(&dir, None, load_syntaxes(&dir).unwrap());
 
     // magic line selects the loaded syntax
     assert_eq!(
-        env.render_named_str("a.txt", "% templater: syntax=\"alt\"\n${x}", &ctx)
-            .unwrap(),
+        render_selected(&envs, &dir, "alt.txt").unwrap(),
         "% templater: syntax=\"alt\"\n42"
     );
-    // no magic line, unknown name, and explicit "default" all keep jinja syntax
-    for src in ["{{ x }}", "% templater: syntax=\"nope\"\n{{ x }}"] {
+    // no magic line and unknown name keep jinja syntax
+    for name in ["plain.txt", "nope.txt"] {
         assert!(
-            env.render_named_str("a.txt", src, &ctx)
-                .unwrap()
-                .ends_with("42"),
-            "should render with default syntax: {src:?}"
+            render_selected(&envs, &dir, name).unwrap().ends_with("42"),
+            "should render with default syntax: {name:?}"
         );
     }
     // a missing syntax dir is not an error, and still has "default"
@@ -256,6 +320,47 @@ fn syntax_from_magic_line() {
         load_syntaxes(Path::new("/nonexistent"))
             .unwrap()
             .contains_key("default")
+    );
+
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn mixed_syntax_include_fails() {
+    let dir = std::env::temp_dir().join("templater-mixed-syntax-test");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("alt.yaml"), "variable: ['${', '}']\n").unwrap();
+    std::fs::write(dir.join("alt.txt"), "% templater: syntax=\"alt\"\n${x}").unwrap();
+    std::fs::write(dir.join("same.txt"), "% templater: syntax=\"alt\"\n${x}").unwrap();
+    std::fs::write(dir.join("main.txt"), "{% include 'alt.txt' %}").unwrap();
+    std::fs::write(
+        dir.join("alt-main.txt"),
+        "% templater: syntax=\"alt\"\n{% include 'same.txt' %}",
+    )
+    .unwrap();
+
+    let envs = build_envs(&dir, None, load_syntaxes(&dir).unwrap());
+
+    let err = render_selected(&envs, &dir, "main.txt").unwrap_err();
+    let msg = format!("{err:#}");
+    assert!(
+        msg.contains("\"alt\"") && msg.contains("\"default\"") && msg.contains("one syntax"),
+        "{msg}"
+    );
+    // a partial without a magic line counts as default
+    std::fs::write(dir.join("plain.txt"), "{{ x }}").unwrap();
+    std::fs::write(
+        dir.join("alt-plain.txt"),
+        "% templater: syntax=\"alt\"\n{% include 'plain.txt' %}",
+    )
+    .unwrap();
+    let err = render_selected(&envs, &dir, "alt-plain.txt").unwrap_err();
+    assert!(format!("{err:#}").contains("one syntax"), "{err:#}");
+    // same syntax throughout is fine
+    assert!(
+        render_selected(&envs, &dir, "alt-main.txt")
+            .unwrap()
+            .ends_with("42")
     );
 
     std::fs::remove_dir_all(&dir).unwrap();
@@ -308,7 +413,7 @@ mod context_escape_tests {
 #[derive(Debug)]
 pub struct State {
     reqwest_client: reqwest::Client,
-    jinja_env: Arc<minijinja::Environment<'static>>,
+    jinja_envs: Arc<HashMap<String, Arc<minijinja::Environment<'static>>>>,
     compile_semaphore: Arc<Semaphore>,
     /// Absolute, so `context --path` still resolves from the temp dir.
     templates_path: PathBuf,
@@ -319,35 +424,17 @@ impl State {
         templates_path: impl AsRef<Path>,
         assets_path: Option<impl AsRef<Path>>,
     ) -> Result<Self> {
-        let mut jinja_env = minijinja::Environment::new();
-
-        jinja_env.set_undefined_behavior(minijinja::UndefinedBehavior::Strict);
-
-        if let Some(assets_path) = assets_path {
-            jinja_env.add_global("__assets_path", assets_path.as_ref().to_str().unwrap());
-        }
-
-        jinja_env.add_global(
-            "__templates_path",
-            templates_path.as_ref().to_str().unwrap(),
-        );
-        jinja_env.add_filter("currency_format", filters::currency_format);
-        jinja_env.add_filter("split", filters::split);
-        jinja_env.add_filter("context_escape", filters::context_escape);
-        jinja_env.add_filter("url_escape", filters::url_escape);
-        jinja_env.add_filter("qr_mp_pic", filters::qr_encode_to_mp_picture);
-
-        configure_escaping(&mut jinja_env);
         let syntax_dir = syntax_dir(templates_path.as_ref());
         debug!("loading syntaxes"; "syntax_path" => syntax_dir.display());
-        configure_syntax(&mut jinja_env, load_syntaxes(&syntax_dir)?);
         let templates_path = templates_path
             .as_ref()
             .canonicalize()
             .unwrap_or_else(|_| templates_path.as_ref().to_path_buf());
-        jinja_env.set_loader(minijinja::path_loader(&templates_path));
-
-        let jinja_env = Arc::new(jinja_env);
+        let jinja_envs = build_envs(
+            &templates_path,
+            assets_path.as_ref().map(|p| p.as_ref()),
+            load_syntaxes(&syntax_dir)?,
+        );
         let reqwest_client = build_client();
 
         // Compiles are CPU-bound; cap concurrency so requests queue instead of
@@ -360,7 +447,7 @@ impl State {
         let compile_semaphore = Arc::new(Semaphore::new(permits));
 
         Ok(State {
-            jinja_env,
+            jinja_envs: Arc::new(jinja_envs),
             reqwest_client,
             compile_semaphore,
             templates_path,
@@ -370,7 +457,7 @@ impl State {
     pub async fn new_job(&self, job: RenderJob) -> Result<Renderer> {
         Renderer::setup(
             self.reqwest_client.clone(),
-            self.jinja_env.clone(),
+            self.jinja_envs.clone(),
             self.compile_semaphore.clone(),
             self.templates_path.clone(),
             job,
@@ -391,7 +478,7 @@ fn build_client() -> reqwest::Client {
 pub struct Renderer {
     dir: TempDir,
     reqwest_client: reqwest::Client,
-    jinja_env: Arc<minijinja::Environment<'static>>,
+    jinja_envs: Arc<HashMap<String, Arc<minijinja::Environment<'static>>>>,
     compile_semaphore: Arc<Semaphore>,
     template: TemplateRef,
     output: OutputRef,
@@ -402,7 +489,7 @@ pub struct Renderer {
 impl Renderer {
     pub async fn setup(
         reqwest_client: reqwest::Client,
-        jinja_env: Arc<minijinja::Environment<'static>>,
+        jinja_envs: Arc<HashMap<String, Arc<minijinja::Environment<'static>>>>,
         compile_semaphore: Arc<Semaphore>,
         templates_path: PathBuf,
         job: RenderJob,
@@ -417,7 +504,7 @@ impl Renderer {
         Ok(Self {
             dir,
             reqwest_client,
-            jinja_env,
+            jinja_envs,
             compile_semaphore,
             data,
             template: job.template,
@@ -499,9 +586,12 @@ impl Renderer {
         .await
         .context("Could not create template file")?;
 
-        let rendered = self
-            .jinja_env
-            .get_template(self.template.as_ref())
+        let name: &str = self.template.as_ref();
+        let source = minijinja::path_loader(&self.templates_path)(name)
+            .context("Could not read template")?;
+        let source = source.as_ref().map_or("", |s| s.source());
+        let rendered = select_env(&self.jinja_envs, name, source)
+            .get_template(name)
             .context("Could not get template")?
             .render(&self.data)
             .context("Could not render template")?;

@@ -2589,12 +2589,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
-name = "memo-map"
-version = "0.3.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5449c8c750f1a07ea702bbd212bd999fceece9b3d1508b17023b3e174583124b"
-
-[[package]]
 name = "mime"
 version = "0.3.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2612,13 +2606,11 @@ dependencies = [
 
 [[package]]
 name = "minijinja"
-version = "2.24.0"
-source = "git+https://github.com/ibotty/minijinja?branch=add-syntax-callback-2#0ff4590b9c2c6234be37a53b31632190644212ba"
+version = "3.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "509eeb2603a84eccabb4d75f6ec8ba23b46bbf441aaeb863d6b83a5887fd51e4"
 dependencies = [
- "aho-corasick",
- "memo-map",
  "serde",
- "serde_json",
 ]
 
 [[package]]
