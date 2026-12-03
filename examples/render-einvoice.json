@@ -1,0 +1,10 @@
+{
+  "template": "pdfa-sample.mkiv",
+  "inputs": [{ "name": "World" }],
+  "pdfa": "3a",
+  "attachments": [
+    { "content": "<rsm:CrossIndustryInvoice/>", "einvoice": "EN 16931" },
+    { "file": "https://bucket.s3.example.com/timesheet.pdf?<presigned-get-query>", "relationship": "Supplement" },
+    { "content": "see timesheet", "name": "notes.txt" }
+  ]
+}
