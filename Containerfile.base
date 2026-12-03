@@ -23,9 +23,11 @@ RUN microdnf install -y \
 
 USER 1001
 
-# work around bug that unsuccessfully tries to load socket.core
-RUN HOME=/home/default mtxrun --generate \
- && echo q | HOME=/home/default context - || true \
+# Fedora's context wrapper keeps its cache in ~/.cache/texlive and needs the
+# directory to exist.
+RUN mkdir -p /home/default/.cache/texlive \
+ && context --generate \
+ && context --make \
  && chmod -R a+rwX /home/default
 
 USER 0
