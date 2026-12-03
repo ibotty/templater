@@ -8,12 +8,24 @@ on:
     - 'src/**'
     - 'Cargo.toml'
     - 'Cargo.lock'
+    - 'context/**'
+    - 'Makefile'
+    - 'templates/pdfa-sample.mkiv'
+    - 'examples/pdfa-sample.json'
+    - 'examples/pdfa-sample-invoice.xml'
+    - '.github/workflows/_pdf-test.yml'
     - '.github/workflows/ci.yml'
   pull_request:
     paths:
     - 'src/**'
     - 'Cargo.toml'
     - 'Cargo.lock'
+    - 'context/**'
+    - 'Makefile'
+    - 'templates/pdfa-sample.mkiv'
+    - 'examples/pdfa-sample.json'
+    - 'examples/pdfa-sample-invoice.xml'
+    - '.github/workflows/_pdf-test.yml'
     - '.github/workflows/ci.yml'
 
 permissions:
@@ -42,6 +54,10 @@ jobs:
 
     - name: Test
       run: cargo test --all-features
+
+  pdf:
+    name: PDF conformance
+    uses: ./.github/workflows/_pdf-test.yml
 
   audit:
     name: Cargo audit

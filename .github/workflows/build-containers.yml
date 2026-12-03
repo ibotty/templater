@@ -9,6 +9,12 @@ on:
     - 'src/**'
     - 'Cargo.toml'
     - 'Cargo.lock'
+    - 'context/**'
+    - 'Makefile'
+    - 'templates/pdfa-sample.mkiv'
+    - 'examples/pdfa-sample.json'
+    - 'examples/pdfa-sample-invoice.xml'
+    - '.github/workflows/_pdf-test.yml'
     - 'Containerfile.serve'
     - 'Containerfile.cli'
     - '.github/workflows/build-containers.yml'
@@ -40,8 +46,13 @@ jobs:
           target/release/templater
         retention-days: 1
 
+  pdf:
+    name: PDF conformance
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    uses: ./.github/workflows/_pdf-test.yml
+
   serve:
-    needs: build
+    needs: [build, pdf]
     permissions:
       contents: read
       packages: write
@@ -52,7 +63,7 @@ jobs:
       artifact: release-bins
 
   cli:
-    needs: build
+    needs: [build, pdf]
     permissions:
       contents: read
       packages: write
