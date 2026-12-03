@@ -16,6 +16,7 @@ on:
     - 'Containerfile.cli'
     - 'Containerfile.serve'
     - '.github/actions/pdf-test/**'
+    - '.github/workflows/_build.yml'
     - '.github/workflows/ci.yml'
   pull_request:
     paths:
@@ -30,6 +31,7 @@ on:
     - 'Containerfile.cli'
     - 'Containerfile.serve'
     - '.github/actions/pdf-test/**'
+    - '.github/workflows/_build.yml'
     - '.github/workflows/ci.yml'
 
 permissions:
@@ -59,17 +61,26 @@ jobs:
     - name: Test
       run: cargo test --all-features
 
+  # On main the images are tested before the push in build-containers.yml.
+  build:
+    if: ${{ github.event_name == 'pull_request' }}
+    uses: ./.github/workflows/_build.yml
+
   pdf:
     name: PDF conformance
+    needs: build
     runs-on: ubuntu-latest
     strategy:
       matrix:
         kind: [cli, serve]
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-    - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
-    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-    - run: cargo build --release --all-features
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: release-bins
+        path: target/release
+    # upload-artifact drops the executable bit; restore it before COPY.
+    - run: chmod +x target/release/*
     - run: podman build -f Containerfile.${{ matrix.kind }} -t localhost/pdf-test .
     - uses: ./.github/actions/pdf-test
       with:
