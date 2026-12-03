@@ -1,0 +1,21 @@
+#!/bin/bash
+# Takes the templater CLI arguments the Makefile uses and renders through a
+# running web service instead.
+set -euo pipefail
+
+job='{}'
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -t) job=$(jq --arg t "${2#templates/}" '.template = $t' <<<"$job") ;;
+    -i) job=$(jq --slurpfile i "$2" '.inputs += $i' <<<"$job") ;;
+    --pdfa) job=$(jq --arg l "$2" '.pdfa = $l' <<<"$job") ;;
+    --einvoice-xml) job=$(jq --rawfile x "$2" '.attachments[0].content = $x' <<<"$job") ;;
+    --einvoice-profile) job=$(jq --arg p "$2" '.attachments[0].einvoice = $p' <<<"$job") ;;
+    -o) out=$2 ;;
+    *) echo "unsupported argument $1" >&2; exit 2 ;;
+  esac
+  shift 2
+done
+
+curl -sS --fail-with-body --json "$job" -o "$out" "${SERVE_URL:-http://localhost:8080/}" \
+  || { cat "$out" >&2; exit 1; }

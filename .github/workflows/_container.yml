@@ -16,6 +16,10 @@ on:
       archs:
         type: string
         default: amd64
+      test:
+        type: string
+        default: ''
+        description: Run the PDF conformance test on the image before pushing it (cli, serve or base).
 
 env:
   REGISTRY: ghcr.io
@@ -65,6 +69,12 @@ jobs:
         archs: ${{ inputs.archs }}
         oci: true
         containerfiles: ${{ inputs.containerfile }}
+
+    - if: ${{ inputs.test != '' }}
+      uses: ./.github/actions/pdf-test
+      with:
+        image: ${{ steps.build-image.outputs.image-with-tag }}
+        kind: ${{ inputs.test }}
 
     - name: Push to registry
       uses: redhat-actions/push-to-registry@94ade333c38ecc0e60e94785125d9a52ca423b37 # v3.0.0

@@ -1,0 +1,72 @@
+---
+name: PDF conformance
+description: Renders the samples with a built image and validates them with veraPDF and Mustang.
+inputs:
+  image:
+    description: Image in local podman storage.
+    required: true
+  kind:
+    description: cli, serve, or base (a CLI image is built on it from target/release/templater).
+    required: true
+
+runs:
+  using: composite
+  steps:
+  - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+    with:
+      distribution: temurin
+      java-version: '21'
+
+  - name: Fetch Mustang-CLI
+    shell: bash
+    env:
+      MUSTANG_VERSION: 2.26.0
+      MUSTANG_SHA256: 42d7868cb68264874a7b8cab4c3587b03b23ccc7cd72373da917f66758bb9736
+    run: |
+      curl -fsSLo Mustang-CLI.jar "https://repo1.maven.org/maven2/org/mustangproject/Mustang-CLI/${MUSTANG_VERSION}/Mustang-CLI-${MUSTANG_VERSION}.jar"
+      echo "${MUSTANG_SHA256}  Mustang-CLI.jar" | sha256sum --check
+
+  - name: Build CLI image on the base
+    if: ${{ inputs.kind == 'base' }}
+    shell: bash
+    env:
+      IMAGE: ${{ inputs.image }}
+    run: podman build --build-arg "BASE=$IMAGE" -f Containerfile.cli -t localhost/pdf-test-cli .
+
+  - name: Start the service
+    if: ${{ inputs.kind == 'serve' }}
+    shell: bash
+    env:
+      IMAGE: ${{ inputs.image }}
+    run: |
+      podman run -d --name pdf-test-serve -p 8080:8080 \
+        -v "$PWD/templates:/etc/templater/templates:ro" "$IMAGE"
+      curl --retry 30 --retry-connrefused --retry-delay 1 -fsS http://localhost:8080/_healthz
+
+  - name: Test
+    shell: bash
+    env:
+      IMAGE: ${{ inputs.image }}
+      KIND: ${{ inputs.kind }}
+      # ghcr.io/verapdf/cli v1.31.248 (multi-arch index digest)
+      VERAPDF_IMAGE: ghcr.io/verapdf/cli@sha256:3fad2643eea18f103507b6f9fc757368e6aa183ae7946a0e9e7c0c07e53da20e
+    run: |
+      # keep-id maps the runner to the image's user, so it can write target/
+      run="podman run --rm --userns=keep-id:uid=1001 -v $PWD:/work -w /work"
+      case "$KIND" in
+        cli) templater="$run $IMAGE" ;;
+        base) templater="$run localhost/pdf-test-cli" ;;
+        serve) templater="$GITHUB_ACTION_PATH/render-via-serve" ;;
+        *) echo "unknown kind $KIND" >&2; exit 2 ;;
+      esac
+      make test-pdfa test-zugferd \
+        TEMPLATER="$templater" \
+        VERAPDF="podman run --rm -v $PWD:/data -w /data $VERAPDF_IMAGE" \
+        MUSTANG="java -jar Mustang-CLI.jar"
+
+  - name: Show logs
+    if: ${{ failure() }}
+    shell: bash
+    run: |
+      cat target/pdfa/*.log target/zugferd/*.log 2>/dev/null || true
+      podman logs pdf-test-serve 2>/dev/null || true

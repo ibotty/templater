@@ -13,7 +13,9 @@ on:
     - 'templates/pdfa-sample.mkiv'
     - 'examples/pdfa-sample.json'
     - 'examples/pdfa-sample-invoice.xml'
-    - '.github/workflows/_pdf-test.yml'
+    - 'Containerfile.cli'
+    - 'Containerfile.serve'
+    - '.github/actions/pdf-test/**'
     - '.github/workflows/ci.yml'
   pull_request:
     paths:
@@ -25,7 +27,9 @@ on:
     - 'templates/pdfa-sample.mkiv'
     - 'examples/pdfa-sample.json'
     - 'examples/pdfa-sample-invoice.xml'
-    - '.github/workflows/_pdf-test.yml'
+    - 'Containerfile.cli'
+    - 'Containerfile.serve'
+    - '.github/actions/pdf-test/**'
     - '.github/workflows/ci.yml'
 
 permissions:
@@ -57,7 +61,20 @@ jobs:
 
   pdf:
     name: PDF conformance
-    uses: ./.github/workflows/_pdf-test.yml
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        kind: [cli, serve]
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+    - run: cargo build --release --all-features
+    - run: podman build -f Containerfile.${{ matrix.kind }} -t localhost/pdf-test .
+    - uses: ./.github/actions/pdf-test
+      with:
+        image: localhost/pdf-test
+        kind: ${{ matrix.kind }}
 
   audit:
     name: Cargo audit

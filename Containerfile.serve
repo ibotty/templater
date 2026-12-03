@@ -1,4 +1,5 @@
-FROM ghcr.io/ibotty/templater-base:latest
+ARG BASE=ghcr.io/ibotty/templater-base:latest
+FROM ${BASE}
 ENV TEMPLATES_PATH=/etc/templater/templates
 ENV ASSETS_PATH=/etc/templater/assets
 EXPOSE 8080/tcp

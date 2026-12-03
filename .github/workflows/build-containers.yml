@@ -14,11 +14,12 @@ on:
     - 'templates/pdfa-sample.mkiv'
     - 'examples/pdfa-sample.json'
     - 'examples/pdfa-sample-invoice.xml'
-    - '.github/workflows/_pdf-test.yml'
+    - '.github/actions/pdf-test/**'
     - 'Containerfile.serve'
     - 'Containerfile.cli'
     - '.github/workflows/build-containers.yml'
     - '.github/workflows/_container.yml'
+    - '.github/workflows/_build.yml'
   workflow_run:
     workflows: [Build base container]
     types:
@@ -30,29 +31,11 @@ permissions:
 jobs:
 
   build:
-    name: Build release binaries
     if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-    - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
-    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-    - run: cargo build --release --all-features
-    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      with:
-        name: release-bins
-        path: |
-          target/release/serve
-          target/release/templater
-        retention-days: 1
-
-  pdf:
-    name: PDF conformance
-    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
-    uses: ./.github/workflows/_pdf-test.yml
+    uses: ./.github/workflows/_build.yml
 
   serve:
-    needs: [build, pdf]
+    needs: build
     permissions:
       contents: read
       packages: write
@@ -61,9 +44,10 @@ jobs:
       image: ${{ github.repository }}
       containerfile: ./Containerfile.serve
       artifact: release-bins
+      test: serve
 
   cli:
-    needs: [build, pdf]
+    needs: build
     permissions:
       contents: read
       packages: write
@@ -72,3 +56,4 @@ jobs:
       image: ${{ github.repository }}-cli
       containerfile: ./Containerfile.cli
       artifact: release-bins
+      test: cli
