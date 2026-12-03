@@ -54,6 +54,16 @@ A template selects its syntax with a magic line in its first lines, e.g.
 template's syntax applies to the whole chain; loading a template with another
 syntax is an error. A template without a magic line uses `default`.
 
+## PDF/A
+
+Compiled templates (`.tex`, `.mkiv`) produce PDF/A-3 by default (level `3a`,
+tagged). Select another level with the `"pdfa"` key (web service) or
+`--pdfa` (CLI): `3a`, `3u`, `3b` or `off`. `off` leaves the PDF format to the
+template. The setting is ignored for other templates.
+
+Templates must not override `\setupbackend[format=...]`, and fonts, images
+and colours they use must be PDF/A-safe.
+
 ## Storing/Reading files in S3 (compatible blob stores)
 
 The library can use files stored in S3.
