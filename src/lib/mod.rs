@@ -495,7 +495,29 @@ impl Renderer {
         templates_path: PathBuf,
         job: RenderJob,
     ) -> Result<Self> {
+        validate_attachments(&job.attachments, job.template.should_compile())?;
         let dir = TempDir::new().await?;
+
+        let mut manifest = Vec::new();
+        for (n, attachment) in job.attachments.iter().enumerate() {
+            let path = format!("__attachment-{n}");
+            let bytes = attachment
+                .fetch(&reqwest_client)
+                .await
+                .with_context(|| format!("Could not fetch attachment {n}"))?;
+            fs::write(dir.dir_path().join(&path), bytes)
+                .await
+                .with_context(|| format!("Could not write attachment {n}"))?;
+            manifest.push(attachment.manifest_entry(path));
+        }
+        if !manifest.is_empty() {
+            fs::write(
+                dir.dir_path().join("__templater-attachments.json"),
+                serde_json::to_vec(&manifest)?,
+            )
+            .await
+            .context("Could not write attachment manifest")?;
+        }
 
         let mut data: HashMap<String, minijinja::Value> = Default::default();
         for input in job.inputs.into_iter() {
@@ -636,6 +658,14 @@ impl Renderer {
 
         for (name, content) in [
             (
+                "__templater-attachments.lua",
+                include_str!("../../context/__templater-attachments.lua"),
+            ),
+            (
+                "__templater-einvoice.lua",
+                include_str!("../../context/__templater-einvoice.lua"),
+            ),
+            (
                 "__templater.mkiv",
                 include_str!("../../context/__templater.mkiv"),
             ),
@@ -685,7 +715,10 @@ impl Renderer {
 
         if !status.success() {
             self.save_compile_log(&path.with_extension("log")).await;
-            bail!("Could not compile file");
+            bail!(
+                "Could not compile file: {}",
+                String::from_utf8_lossy(&context_proc.stderr).trim()
+            );
         }
 
         let output_file = TempFile::from_existing(output_file_path, Ownership::Owned)

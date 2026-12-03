@@ -35,6 +35,18 @@ struct Cli {
     #[arg(long, value_parser = Pdfa::from_str)]
     pdfa: Option<Pdfa>,
 
+    /// Embed this file in the PDF
+    #[arg(long)]
+    attach: Vec<FileRef>,
+
+    /// Embed this file as the e-invoice XML
+    #[arg(long, requires = "einvoice_profile")]
+    einvoice_xml: Option<FileRef>,
+
+    /// Profile of --einvoice-xml, e.g. "EN 16931"
+    #[arg(long, requires = "einvoice_xml")]
+    einvoice_profile: Option<String>,
+
     #[arg(short, long, action = clap::ArgAction::Count)]
     verbosity: u8,
 
@@ -116,6 +128,7 @@ async fn main() -> BootstrapResult<()> {
         template,
         inputs,
         pdfa: opts.pdfa.unwrap_or_default(),
+        attachments: attachments(opts.attach, opts.einvoice_xml, opts.einvoice_profile),
     };
 
     let renderer = state
@@ -127,6 +140,23 @@ async fn main() -> BootstrapResult<()> {
 
     renderer.run_job().await.context("Could not run job")?;
     Ok(())
+}
+
+fn attachments(
+    attach: Vec<FileRef>,
+    einvoice_xml: Option<FileRef>,
+    einvoice_profile: Option<String>,
+) -> Vec<Attachment> {
+    let einvoice = einvoice_xml.map(|file| Attachment {
+        file: Some(file),
+        einvoice: einvoice_profile,
+        ..Default::default()
+    });
+    let plain = attach.into_iter().map(|file| Attachment {
+        file: Some(file),
+        ..Default::default()
+    });
+    einvoice.into_iter().chain(plain).collect()
 }
 
 #[cfg(target_os = "linux")]
@@ -146,5 +176,34 @@ fn sandbox_syscalls(enabled: bool) -> BootstrapResult<()> {
     } else {
         // sysctl -n kernel.seccomp.actions_logged
         enable_syscall_sandboxing(ViolationAction::AllowAndLog, &ALLOWED)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn attachment_flags() {
+        let a = attachments(
+            vec![FileRef::from("a.pdf")],
+            Some(FileRef::from("inv.xml")),
+            Some("EN 16931".into()),
+        );
+        assert_eq!(a.len(), 2);
+        assert_eq!(a[0].einvoice.as_deref(), Some("EN 16931"));
+        assert_eq!(a[0].file, Some(FileRef::from("inv.xml")));
+        assert_eq!(a[1].file, Some(FileRef::from("a.pdf")));
+        assert_eq!(a[1].einvoice, None);
+    }
+
+    #[test]
+    fn einvoice_flags_require_each_other() {
+        let parse = |extra: &[&str]| {
+            Cli::try_parse_from(["t", "-t", "a.mkiv", "-o", "o"].iter().chain(extra))
+        };
+        assert!(parse(&["--einvoice-xml", "x"]).is_err());
+        assert!(parse(&["--einvoice-profile", "BASIC"]).is_err());
+        assert!(parse(&["--einvoice-xml", "x", "--einvoice-profile", "BASIC"]).is_ok());
     }
 }

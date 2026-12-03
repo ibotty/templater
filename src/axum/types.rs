@@ -5,7 +5,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use foundations::telemetry::log;
-use templater::State;
+use templater::{InvalidJob, State};
 
 #[derive(Clone)]
 pub struct ServerState {
@@ -21,6 +21,7 @@ pub enum AppError {
     NotAllowedInput,
     TemplateNotFound(String),
     MissingField(String),
+    InvalidJob(String),
 }
 
 impl IntoResponse for AppError {
@@ -45,7 +46,7 @@ impl IntoResponse for AppError {
                 log::error!("{}", msg);
                 (StatusCode::NOT_FOUND, msg)
             }
-            Self::MissingField(msg) => {
+            Self::MissingField(msg) | Self::InvalidJob(msg) => {
                 log::error!("{}", msg);
                 (StatusCode::BAD_REQUEST, msg)
             }
@@ -58,6 +59,9 @@ impl From<anyhow::Error> for AppError {
     fn from(e: anyhow::Error) -> Self {
         // minijinja errors carry a Display message meaningful enough to return
         // directly (template name, missing-field context, line info).
+        if let Some(InvalidJob(msg)) = e.chain().find_map(|c| c.downcast_ref()) {
+            return AppError::InvalidJob(msg.clone());
+        }
         match e.chain().find_map(|c| c.downcast_ref::<minijinja::Error>()) {
             Some(me) => match me.kind() {
                 minijinja::ErrorKind::TemplateNotFound => {
@@ -89,6 +93,12 @@ mod error_mapping_tests {
         let e = anyhow::Error::new(minijinja::Error::from(minijinja::ErrorKind::UndefinedError))
             .context("Could not render template");
         assert!(matches!(AppError::from(e), AppError::MissingField(_)));
+    }
+
+    #[test]
+    fn invalid_job_is_a_client_error() {
+        let e = anyhow::Error::new(InvalidJob("bad".into())).context("Could not set up");
+        assert!(matches!(AppError::from(e), AppError::InvalidJob(m) if m == "bad"));
     }
 
     #[test]

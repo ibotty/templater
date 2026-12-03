@@ -136,6 +136,13 @@ fn gate_file_io(
             return Err(AppError::NotAllowedInput);
         }
     }
+    for attachment in &job.attachments {
+        if let Some(FileRef::File(path)) = &attachment.file
+            && (path.as_os_str() == "-" || !may_input_file)
+        {
+            return Err(AppError::NotAllowedInput);
+        }
+    }
     Ok(())
 }
 
@@ -196,7 +203,33 @@ mod tests {
             output,
             inputs,
             pdfa: Pdfa::default(),
+            attachments: vec![],
         }
+    }
+
+    fn attach(file: &str) -> Attachment {
+        Attachment {
+            file: Some(FileRef::from(file)),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn file_attachment_gated() {
+        let mut j = job(vec![], OutputRef::Buffer);
+        j.attachments = vec![attach("/etc/passwd")];
+        assert!(matches!(
+            gate_file_io(false, false, &j),
+            Err(AppError::NotAllowedInput)
+        ));
+        assert!(gate_file_io(false, true, &j).is_ok());
+        j.attachments = vec![attach("-")];
+        assert!(matches!(
+            gate_file_io(false, true, &j),
+            Err(AppError::NotAllowedInput)
+        ));
+        j.attachments = vec![attach("https://example.com/a.pdf")];
+        assert!(gate_file_io(false, false, &j).is_ok());
     }
 
     #[test]

@@ -8,4 +8,5 @@
 \startmode[templater:3b]
   \setupbackend[format={pdf/a-3b},file={__templater-profiles.xml},profile={sRGB v4 Minimal},intent={sRGB v4 Minimal}]
 \stopmode
-\appendtoks\ctxlua{lpdf.replacexmpinfo("xml://rdf:RDF/user-placeholder","")}\to\everystoptext
+\ctxlua{dofile("__templater-einvoice.lua") dofile("__templater-attachments.lua")}
+\appendtoks\ctxlua{templater.attachments.start()}\to\everystoptext
