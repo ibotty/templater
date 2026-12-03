@@ -13,10 +13,12 @@ on:
     - 'templates/pdfa-sample.mkiv'
     - 'examples/pdfa-sample.json'
     - 'examples/pdfa-sample-invoice.xml'
-    - 'Containerfile.cli'
-    - 'Containerfile.serve'
+    - 'fonts/**'
+    - 'examples/default.config'
+    - 'Containerfile.*'
     - '.github/actions/pdf-test/**'
     - '.github/workflows/_build.yml'
+    - '.github/workflows/_images.yml'
     - '.github/workflows/ci.yml'
   pull_request:
     paths:
@@ -28,10 +30,12 @@ on:
     - 'templates/pdfa-sample.mkiv'
     - 'examples/pdfa-sample.json'
     - 'examples/pdfa-sample-invoice.xml'
-    - 'Containerfile.cli'
-    - 'Containerfile.serve'
+    - 'fonts/**'
+    - 'examples/default.config'
+    - 'Containerfile.*'
     - '.github/actions/pdf-test/**'
     - '.github/workflows/_build.yml'
+    - '.github/workflows/_images.yml'
     - '.github/workflows/ci.yml'
 
 permissions:
@@ -62,30 +66,9 @@ jobs:
       run: cargo test --all-features
 
   # On main the images are tested before the push in build-containers.yml.
-  build:
+  images:
     if: ${{ github.event_name == 'pull_request' }}
-    uses: ./.github/workflows/_build.yml
-
-  pdf:
-    name: PDF conformance
-    needs: build
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        kind: [cli, serve]
-    steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-      with:
-        name: release-bins
-        path: target/release
-    # upload-artifact drops the executable bit; restore it before COPY.
-    - run: chmod +x target/release/*
-    - run: podman build -f Containerfile.${{ matrix.kind }} -t localhost/pdf-test .
-    - uses: ./.github/actions/pdf-test
-      with:
-        image: localhost/pdf-test
-        kind: ${{ matrix.kind }}
+    uses: ./.github/workflows/_images.yml
 
   audit:
     name: Cargo audit

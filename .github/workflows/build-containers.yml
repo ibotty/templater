@@ -2,6 +2,8 @@
 name: Build release
 on:
   workflow_dispatch:
+  schedule:
+  - cron: '0 4 * * 1'
   push:
     branches:
     - main
@@ -10,50 +12,28 @@ on:
     - 'Cargo.toml'
     - 'Cargo.lock'
     - 'context/**'
+    - 'fonts/**'
     - 'Makefile'
     - 'templates/pdfa-sample.mkiv'
     - 'examples/pdfa-sample.json'
     - 'examples/pdfa-sample-invoice.xml'
+    - 'examples/default.config'
+    - 'Containerfile.*'
     - '.github/actions/pdf-test/**'
-    - 'Containerfile.serve'
-    - 'Containerfile.cli'
     - '.github/workflows/build-containers.yml'
-    - '.github/workflows/_container.yml'
+    - '.github/workflows/_images.yml'
     - '.github/workflows/_build.yml'
-  workflow_run:
-    workflows: [Build base container]
-    types:
-    - completed
 
 permissions:
   contents: read
 
 jobs:
-
-  build:
-    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
-    uses: ./.github/workflows/_build.yml
-
-  serve:
-    needs: build
+  images:
     permissions:
       contents: read
       packages: write
-    uses: ./.github/workflows/_container.yml
+    uses: ./.github/workflows/_images.yml
     with:
-      image: ${{ github.repository }}
-      containerfile: ./Containerfile.serve
-      artifact: release-bins
-      test: serve
-
-  cli:
-    needs: build
-    permissions:
-      contents: read
-      packages: write
-    uses: ./.github/workflows/_container.yml
-    with:
-      image: ${{ github.repository }}-cli
-      containerfile: ./Containerfile.cli
-      artifact: release-bins
-      test: cli
+      # the weekly and manual runs pick up package updates in the base
+      rebuild-base: ${{ github.event_name != 'push' }}
+      push: true

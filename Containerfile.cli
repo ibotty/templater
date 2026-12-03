@@ -1,5 +1,4 @@
-ARG BASE=ghcr.io/ibotty/templater-base:latest
-FROM ${BASE}
+FROM ghcr.io/ibotty/templater-base:latest
 
 COPY target/release/templater /
 USER 1001

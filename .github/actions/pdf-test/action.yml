@@ -6,7 +6,7 @@ inputs:
     description: Image in local podman storage.
     required: true
   kind:
-    description: cli, serve, or base (a CLI image is built on it from target/release/templater).
+    description: cli or serve.
     required: true
 
 runs:
@@ -25,13 +25,6 @@ runs:
     run: |
       curl -fsSLo Mustang-CLI.jar "https://repo1.maven.org/maven2/org/mustangproject/Mustang-CLI/${MUSTANG_VERSION}/Mustang-CLI-${MUSTANG_VERSION}.jar"
       echo "${MUSTANG_SHA256}  Mustang-CLI.jar" | sha256sum --check
-
-  - name: Build CLI image on the base
-    if: ${{ inputs.kind == 'base' }}
-    shell: bash
-    env:
-      IMAGE: ${{ inputs.image }}
-    run: podman build --build-arg "BASE=$IMAGE" -f Containerfile.cli -t localhost/pdf-test-cli .
 
   - name: Start the service
     if: ${{ inputs.kind == 'serve' }}
@@ -55,7 +48,6 @@ runs:
       run="podman run --rm --userns=keep-id:uid=1001 -v $PWD:/work -w /work"
       case "$KIND" in
         cli) templater="$run $IMAGE" ;;
-        base) templater="$run localhost/pdf-test-cli" ;;
         serve) templater="$GITHUB_ACTION_PATH/render-via-serve" ;;
         *) echo "unknown kind $KIND" >&2; exit 2 ;;
       esac

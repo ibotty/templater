@@ -1,0 +1,78 @@
+---
+name: images
+on:
+  workflow_call:
+    inputs:
+      rebuild-base:
+        type: boolean
+        default: false
+        description: Rebuild the base image even when its sources are unchanged.
+      push:
+        type: boolean
+        default: false
+
+# No permissions here: the job that pushes needs packages: write from its caller.
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  build:
+    uses: ./.github/workflows/_build.yml
+
+  images:
+    name: Build, test and push images
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: release-bins
+        path: target/release
+
+    # upload-artifact drops the executable bit; restore it before COPY.
+    - run: chmod +x target/release/*
+
+    # The published base carries a label with the hash of its sources. It is
+    # reused unless they changed, so a base that failed its test is retried.
+    - name: Build or pull the base image
+      id: base
+      env:
+        REBUILD: ${{ inputs.rebuild-base }}
+      run: |
+        sources=$(git rev-parse HEAD:Containerfile.base HEAD:fonts | sha256sum | cut -d' ' -f1)
+        published=$(podman pull -q "$IMAGE-base:latest" >/dev/null \
+          && podman image inspect --format '{{ index .Labels "templater.base-sources" }}' "$IMAGE-base:latest" || true)
+        if [ "$REBUILD" = true ] || [ "$published" != "$sources" ]; then
+          podman build --pull=always --label "templater.base-sources=$sources" \
+            -f Containerfile.base -t "$IMAGE-base:latest" .
+          echo "rebuilt=true" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Build the images
+      run: |
+        podman build --pull=never -f Containerfile.cli -t "$IMAGE-cli:latest" .
+        podman build --pull=never -f Containerfile.serve -t "$IMAGE:latest" .
+
+    - uses: ./.github/actions/pdf-test
+      with:
+        image: ${{ env.IMAGE }}-cli:latest
+        kind: cli
+
+    - uses: ./.github/actions/pdf-test
+      with:
+        image: ${{ env.IMAGE }}:latest
+        kind: serve
+
+    - name: Push
+      if: ${{ inputs.push }}
+      env:
+        REBUILT: ${{ steps.base.outputs.rebuilt }}
+        TOKEN: ${{ github.token }}
+      run: |
+        podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$TOKEN"
+        if [ "$REBUILT" = true ]; then podman push "$IMAGE-base:latest"; fi
+        podman push "$IMAGE-cli:latest"
+        podman push "$IMAGE:latest"
