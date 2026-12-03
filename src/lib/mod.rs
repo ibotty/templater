@@ -755,6 +755,7 @@ foundations::security::allow_list! {
         getresuid,
         gettimeofday,
         getuid,
+        mkdir,
         openat,
         pidfd_open,
         pipe2,
