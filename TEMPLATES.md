@@ -17,3 +17,10 @@ With minijinja 3, amounts behave differently from earlier versions:
 
 * `round` rounds half to even.
 * Floor division (`//`) and modulo (`%`) follow Jinja2.
+
+## Attachments
+
+Templates need nothing to embed API attachments (see the README). Do not use
+`\attachment` together with them. File names starting with `__templater` or
+`__attachment-` are reserved. The visible invoice must match the e-invoice
+XML.

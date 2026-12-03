@@ -11,9 +11,10 @@
 ## Commandline Client
 
 ```
-cargo run -- -t template.mkiv -i preface.md -i data.csv -o file.pdf
+cargo run -- -t template.mkiv -i data.json -i more.yaml -o file.pdf
 ```
-will render `preface.md` and `data.csv` with the given template `template.mkiv`.
+will render the template `template.mkiv` with the values from `data.json` and
+`more.yaml` (`-i` takes JSON or YAML files).
 
 
 ## Web service
@@ -63,6 +64,42 @@ template. The setting is ignored for other templates.
 
 Templates must not override `\setupbackend[format=...]`, and fonts, images
 and colours they use must be PDF/A-safe.
+
+## Attachments
+
+Compiled templates can embed files in the PDF. The web service takes an
+`attachments` list:
+
+```json
+"attachments": [
+  { "content": "<rsm:CrossIndustryInvoice …>", "einvoice": "EN 16931" },
+  { "file": "https://…/timesheet.pdf?<presigned>", "relationship": "Supplement" }
+]
+```
+
+| Field          | Meaning                                                              | Default                                                              |
+| -------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `file`         | path or URL, as for `inputs`                                         | exactly one of `file`/`content`                                      |
+| `content`      | inline text                                                          |                                                                      |
+| `name`         | file name in the PDF                                                 | base name of `file`; required with `content` unless `einvoice`       |
+| `mime_type`    | MIME type                                                            | guessed from `name`                                                  |
+| `relationship` | `Source`, `Data`, `Alternative`, `Supplement` or `Unspecified`       | `Unspecified`                                                        |
+| `einvoice`     | e-invoice (Factur-X/ZUGFeRD) profile: `MINIMUM`, `BASIC WL`, `BASIC`, `EN 16931`, `EXTENDED`, `XRECHNUNG` | none                       |
+
+The `einvoice` attachment is the invoice XML. Name, MIME type and relationship
+come from the profile, and the PDF gets the Factur-X XMP metadata. It needs
+PDF/A-3 (not `pdfa: off`) and at most one attachment may set it. The XML is
+not validated, and must match the visible invoice.
+
+The CLI takes `--attach <path|url>` (repeatable) and
+`--einvoice-xml <path|url>` with `--einvoice-profile <profile>`; each of the
+last two requires the other.
+
+Invalid attachments (both or neither of `file`/`content`, missing or
+duplicate `name`, unknown `relationship`, more than one `einvoice`,
+attachments on a template that is not compiled) are client errors, as are file
+paths and stdin where the web service does not allow file input. An unknown
+profile, an unreachable URL or a failed compile are server errors.
 
 ## Storing/Reading files in S3 (compatible blob stores)
 
