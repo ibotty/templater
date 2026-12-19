@@ -29,7 +29,7 @@ required-features = ["server"]
 
 [dependencies]
 anyhow = "1"
-async-tempfile = "0.8.0"
+async-tempfile = "0.9.0"
 axum = { version = "0.8", optional = true, features = ["json", "macros"] }
 clap = { version = "4", optional = true, features = ["derive"] }
 foundations = "5"
